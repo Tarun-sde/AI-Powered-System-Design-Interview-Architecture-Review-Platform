@@ -1,0 +1,71 @@
+# One command: `docker compose up`. Postgres, Redpanda, API, and web.
+name: systemdojo
+
+services:
+  postgres:
+    # pgvector image is plain Postgres with the extension available; Phase 4
+    # enables it without an image swap. Nothing here uses it yet.
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: systemdojo
+      POSTGRES_PASSWORD: systemdojo
+      POSTGRES_DB: systemdojo
+    ports: ['5432:5432']
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U systemdojo']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Phase 1 spike only: nothing produces or consumes yet (Phase 5 does).
+  # Flags are tuned for a small host — see docs/adr/0003-redpanda-memory.md.
+  redpanda:
+    image: redpandadata/redpanda:v24.2.18
+    command:
+      - redpanda
+      - start
+      - --smp=1
+      - --memory=350M
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=PLAINTEXT://0.0.0.0:9092
+      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092
+    ports: ['9092:9092', '9644:9644']
+    volumes: [redpandadata:/var/lib/redpanda/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'rpk cluster health | grep -q "Healthy:.*true"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: { context: ./backend, target: dev }
+    command: sh -c "npm run build && npm run migrate && npm run start:dev"
+    environment:
+      DATABASE_URL: postgres://systemdojo:systemdojo@postgres:5432/systemdojo
+      JWT_SECRET: dev-only-not-for-production
+      CORS_ORIGIN: http://localhost:5173
+      PORT: '3000'
+    ports: ['3000:3000']
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  frontend:
+    build: { context: ./frontend, target: dev }
+    environment:
+      VITE_API_PROXY: http://backend:3000
+    ports: ['5173:5173']
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on: [backend]
+
+volumes:
+  pgdata:
+  redpandadata:

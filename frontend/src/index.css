@@ -1,0 +1,21 @@
+@import 'tailwindcss';
+@import '@xyflow/react/dist/style.css';
+
+@theme {
+  --color-canvas: oklch(0.16 0.01 260);
+  --color-panel: oklch(0.21 0.012 260);
+  --color-edge: oklch(0.32 0.015 260);
+  --color-ink: oklch(0.96 0.005 260);
+  --color-muted: oklch(0.68 0.012 260);
+  --color-accent: oklch(0.68 0.14 250);
+  --color-danger: oklch(0.64 0.19 25);
+}
+
+@layer base {
+  body {
+    @apply bg-canvas text-ink antialiased;
+  }
+  :focus-visible {
+    @apply outline-accent outline-2 outline-offset-2;
+  }
+}
